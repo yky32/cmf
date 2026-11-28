@@ -101,7 +101,20 @@ export class WebSocketService {
       const clientId = randomUUID();
       this.clients.set(clientId, ws);
 
-      console.log(`✅ ${clientId} connected`);
+      // Trace headers on the upgrade request (x-app-client / x-app-env / user-agent …),
+      // next to the clientId so a socket session can be tied to the client that opened it.
+      // Mobile RN cannot send custom WS headers (browser-style limitation) — web can.
+      // Mask bearer values like the Spring AppFilter does (eyJ… prefix stays, rest truncated).
+      const upgradeHeaders = req?.headers ?? {};
+      const headerLog: Record<string, string> = {};
+      for (const [name, value] of Object.entries(upgradeHeaders)) {
+        if (typeof value !== "string" && !Array.isArray(value)) continue;
+        const raw = Array.isArray(value) ? value.join(",") : value;
+        headerLog[name] = name === "authorization" || name === "sec-websocket-key"
+          ? `${raw.slice(0, 10)}...`
+          : raw.slice(0, 64);
+      }
+      console.log(`✅ ${clientId} connected | url=${req?.url ?? "?"} | headers=${JSON.stringify(headerLog)}`);
       
       // Send welcome message
       this.sendToClient(ws, { type: ServerMessageType.WELCOME, clientId });
